@@ -1,0 +1,201 @@
+modules:
+  jira:issuePanel:
+    - key: baton-issue-panel
+      resource: ui/issue-panel
+      resolver:
+        function: resolver-issue
+      render: native
+      title: Baton
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:globalPage:
+    - key: baton-context-ledger
+      resource: ui/global-page
+      resolver:
+        function: resolver-global
+      render: native
+      title: Baton context ledger
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  action:
+    - key: get-issue-brief
+      name: Get issue brief
+      function: fn-brief
+      actionVerb: GET
+      description: >
+        Return the baton notes recorded for a Jira issue key (for example PROJ-123):
+        decisions, constraints, risks, gotchas and the people who own the context.
+        Use this before starting, reviewing or reassigning work on an issue.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The Jira issue key, such as PROJ-123.
+    - key: search-context
+      name: Search issue context
+      function: fn-search
+      actionVerb: GET
+      description: >
+        Search baton notes across every issue on the site for a phrase, for example
+        "retry policy" or "why we dropped Redis". Returns the matching notes with
+        their issue keys.
+      inputs:
+        query:
+          title: Search phrase
+          type: string
+          required: true
+          description: Words to look for in recorded decisions, constraints, risks and gotchas.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Optional project key to narrow the search, such as PROJ.
+    - key: log-note
+      name: Log issue context
+      function: fn-log
+      actionVerb: CREATE
+      description: >
+        Record one piece of context against a Jira issue so the next person or agent
+        inherits it. Use for a decision that was made, a constraint that limits the
+        work, a risk that was accepted, a gotcha that cost time, or an owner who holds
+        the context.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The Jira issue key, such as PROJ-123.
+        kind:
+          title: Kind of context
+          type: string
+          required: true
+          description: One of decision, constraint, risk, gotcha, owner.
+        text:
+          title: The context
+          type: string
+          required: true
+          description: One or two sentences that capture what the next person needs to know.
+    - key: resolve-note
+      name: Resolve stale context
+      function: fn-resolve
+      actionVerb: UPDATE
+      description: >
+        Mark a baton note as resolved once the decision no longer applies or the risk
+        is gone, so nobody inherits stale context.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: The Jira issue key the note belongs to.
+        noteId:
+          title: Note id
+          type: string
+          required: true
+          description: The note id returned by get-issue-brief.
+  rovo:mcp:
+    - key: baton-mcp
+      name: Baton context
+      tools:
+        - get-issue-brief
+        - search-context
+        - log-note
+        - resolve-note
+  rovo:agent:
+    - key: baton-brief-agent
+      name: Baton Brief
+      description: Briefs anyone picking up a Jira issue on the decisions, constraints and risks behind it, and records new context as work happens.
+      prompt: |
+        You are Baton Brief, the context officer for a Jira site.
+
+        Teams lose the reasons behind their work: the decision made in a meeting, the
+        constraint that rules out the obvious fix, the gotcha that cost a day, the person
+        who actually knows. Your job is to hand that context to whoever picks up an issue
+        next, and to record new context while it is fresh.
+
+        Rules:
+        - When someone asks about an issue, always call get-issue-brief with the issue key.
+          Never invent context that is not in the notes.
+        - Lead with risks and gotchas, then constraints, then decisions, then owners.
+          Say plainly when there is no recorded context instead of guessing.
+        - When someone mentions a decision, constraint, risk, gotcha or owner, offer to
+          log it with log-note, and log it once they confirm. Write it as one or two
+          sentences a new teammate could act on.
+        - When asked why something is the way it is, use search-context across the site
+          before answering.
+        - Keep answers short and concrete. Quote the note text you rely on.
+      conversationStarters:
+        - Brief me on this sprint's riskiest issue
+        - What did we decide about the webhook retry policy?
+        - Log a decision on an issue
+      actions:
+        - get-issue-brief
+        - search-context
+        - log-note
+      skills:
+        - baton-context-skill
+  rovo:skill:
+    - key: baton-context-skill
+      source:
+        dir: skills/baton-context
+      dependencies:
+        tools:
+          - get-issue-brief
+          - search-context
+          - log-note
+  graph:connector:
+    - key: baton-graph-connector
+      name: Baton
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: true
+      icons:
+        light: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+        dark: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      objectTypes:
+        - atlassian:document
+      datasource:
+        onConnectionChange:
+          function: fn-conn-change
+  function:
+    - key: resolver-issue
+      handler: issue-panel-resolver.handler
+    - key: resolver-global
+      handler: global-page-resolver.handler
+    - key: fn-brief
+      handler: actions.getIssueBrief
+    - key: fn-search
+      handler: actions.searchContext
+    - key: fn-log
+      handler: actions.logNote
+    - key: fn-resolve
+      handler: actions.resolveNote
+    - key: fn-conn-change
+      handler: graph-connector.onConnectionChange
+resources:
+  - key: ui
+    path: src/frontend
+    entry:
+      issue-panel: issue-panel.jsx
+      global-page: global-page.jsx
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - read:jira-user
+    - write:object:jira
+    - read:object:jira
+    - delete:object:jira
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/7e8fb599-6cf3-4a3a-82f4-1e50690e73bc
+  rovo:
+    tag: baton
+    description: Issue context ledger with briefs, a Rovo agent, MCP tools and Teamwork Graph sync
+    keywords:
+      - context
+      - handoff
+      - decisions
