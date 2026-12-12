@@ -5,56 +5,68 @@ Baton is a Forge app for Jira that keeps the "read this first" knowledge next to
 A handover note, a gotcha, a decision that is easy to lose: Baton stores those notes on the issue
 itself, so the next person sees them before they start, not after they break something.
 
-## What it does
+Built for Codegeist 2026. Demo video: https://youtu.be/NnAenCa514Y
 
-- Issue panel (Jira): add a note to any issue, mark it resolved when it is no longer true, and
-  filter by kind (handover, risk, decision, context).
-- Global page (Jira): one place to see open notes across projects, search them, and jump back to
-  the issue they belong to.
-- Actions (Forge): get-issue-brief, search-context, log-note, resolve-note, so the same knowledge can
-  be read and written by automations.
-- Rovo agent (rovo:agent, "Baton Brief") with a rovo:skill describing how to brief a person on an
-  issue using the notes.
-- MCP server (rovo:mcp): three tools (get_issue_brief, search_notes, log_note) so Rovo and other MCP
-  clients can read and write notes.
-- Teamwork Graph connector (graph:connector): publishes notes as atlassian:document objects so they
-  become searchable context instead of a silo.
+## What works today
 
-## Modules in the manifest
+- **Issue panel (Jira).** Add a note to any issue and pick what it is: decision, constraint, risk,
+  gotcha or owner. Mark it resolved when it stops being true, so the list stays honest. Open it from
+  the Apps (sparkle) icon in the issue view.
+- **Context ledger (global page).** One page that shows open notes across projects, searchable and
+  filterable by kind, with a jump back to the issue each note belongs to.
+- **Forge actions.** `get-issue-brief`, `search-context`, `log-note` and `resolve-note` let
+  automation read and write the same notes.
+- **Storage.** Notes live in Forge app storage, scoped per installation.
 
-| Module | Purpose |
+These are tested end to end on a live Jira Cloud site.
+
+## Declared, not verified
+
+The manifest also declares three modules for the agent side. They deploy, but Rovo is not
+provisioned on the site we built on (the connector catalogue reports "Rovo is disabled on this
+site" even with the entitlement present), so we could not run them. Treat them as unverified, not
+as working:
+
+| Module | What it would do |
 | --- | --- |
-| jira:issuePanel | note list, create, resolve, on the issue |
-| jira:globalPage | cross-project view and search |
-| rovo:mcp | MCP tools for agents |
-| rovo:agent | "Baton Brief" agent |
-| rovo:skill | skill that shapes the agent brief |
-| graph:connector | Teamwork Graph object sync |
+| `rovo:mcp` | three MCP tools: `get_issue_brief`, `search_notes`, `log_note` |
+| `rovo:agent` + `rovo:skill` | a "Baton Brief" agent that briefs the next person on an issue |
+| `graph:connector` | publish notes as `atlassian:document` objects for Teamwork Graph |
 
-## Data
+The functions behind the MCP tools are the same ones the Forge actions call, and those do run.
 
-Notes are stored in Forge app storage, scoped per installation: issue key, project key, kind, text,
-author (account id and display name), status and timestamps. Nothing leaves Atlassian.
+## Install
 
-Privacy policy: https://docs.google.com/document/d/1O10Q4nAIJZwfNWkWS9QHtSMX8Con8hhRWfreQdVzHFY/edit
+Baton is shared through the Forge developer console, not listed on the Marketplace. Installing
+needs a Jira Cloud site where you are an admin.
 
-## Install (Jira Cloud)
+Use the installation link in the Codegeist submission (or the one in the video description). The
+link is tied to the app's sharing settings: generating a new link in the developer console would
+invalidate it.
 
-Installation link: https://developer.atlassian.com/console/install/7e8fb599-6cf3-4a3a-82f4-1e50690e73bc?product=jira
+## Test it in a minute
 
-The link is signed per deployment; it installs the app on a Jira Cloud site where you are an admin.
+1. Install from the link and accept the app's permissions (storage, read Jira work, read Jira users,
+   object storage for the Teamwork Graph module).
+2. Open any issue and click the Apps (sparkle) icon, then **Baton**.
+3. The panel shows "No context recorded yet". Click **Add context**, pick a kind, write a sentence
+   and click **Add to the baton**.
+4. Click **Resolve** on the note to see it leave the active list.
+5. Open **Apps > Baton context ledger** in the left sidebar: the note is listed, searchable, and
+   links back to the issue.
 
-## Run locally
+## Layout
 
-    npm install -g @forge/cli
-    forge login
-    forge deploy -e development
-    forge install --site <your-site> --product jira -e development
-    forge tunnel
+| Path | What it is |
+| --- | --- |
+| `manifest.yml` | modules, scopes, actions, functions |
+| `src/frontend` | UI Kit panel and global page |
+| `src/lib` | storage, formatting, Jira helpers, graph push |
+| `src/*resolver.js` | resolvers behind the UI |
+| `src/actions.js` | Forge action handlers |
 
-## Status
+## Privacy
 
-Built for Codegeist 2026. The issue panel, global page, actions and storage paths are tested on a
-live Jira Cloud site. The Rovo agent, MCP tools and Teamwork Graph connector are implemented and
-deployed; enabling them for a demo needs Rovo provisioned on the site, which is still pending on this
-new Atlassian account.
+Baton stores only what a user types into a note, in Forge app storage for that installation.
+No third-party service is called. Privacy policy:
+https://docs.google.com/document/d/1O10Q4nAIJZwfNWkWS9QHtSMX8Con8hhRWfreQdVzHFY/edit
